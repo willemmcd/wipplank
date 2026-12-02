@@ -17,6 +17,7 @@ dependencies = [
   "typer>=0.12",
   "rich>=13",
   "keyring>=25",
+  "certifi>=2024.2.2",
 ]
 
 [project.optional-dependencies]
@@ -40,7 +41,7 @@ openpgp = [
 ]
 
 [project.scripts]
-wipplank = "wipplank.cli:app"
+wipplank = "wipplank.cli:run"
 
 [build-system]
 requires = ["hatchling"]

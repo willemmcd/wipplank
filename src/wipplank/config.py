@@ -49,8 +49,9 @@ def _migrate_brand() -> None:
             return
         for legacy in LEGACY_CONFIG_FILES:
             if legacy.exists():
-                CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-                CONFIG_FILE.write_text(legacy.read_text())
+                from .util import write_private
+
+                write_private(CONFIG_FILE, legacy.read_text())
                 return
     except Exception:
         pass
@@ -83,8 +84,10 @@ def load_config() -> dict:
 
 
 def save_config(cfg: dict) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
+    # owner-only (0700 dir, 0600 file), atomic so a crash never leaves half a file
+    from .util import write_private
+
+    write_private(CONFIG_FILE, json.dumps(cfg, indent=2))
 
 
 def get_imap_config() -> dict:
@@ -207,6 +210,25 @@ def save_account(name: str, data: dict) -> None:
     if not cfg.get("default_account"):
         cfg["default_account"] = name
     save_config(cfg)
+
+
+def update_account(name: str, **changes) -> dict:
+    """Merge changes into one account. A value of None removes the key."""
+    migrate_legacy()
+    cfg = load_config()
+    accounts = cfg.get("accounts", {})
+    if name not in accounts:
+        raise ValueError(f"unknown account '{name}'. Run `wipplank account list`.")
+    acct = dict(accounts[name])
+    for k, v in changes.items():
+        if v is None:
+            acct.pop(k, None)
+        else:
+            acct[k] = v
+    accounts[name] = acct
+    cfg["accounts"] = accounts
+    save_config(cfg)
+    return acct
 
 
 def delete_account(name: str) -> bool:

@@ -50,12 +50,13 @@ def thread_headers(orig: Message) -> tuple[str | None, list[str]]:
 
 
 def reply_address(orig: Message, fallback: str) -> str:
-    # orig.from_ may be 'Name <addr>'; prefer the addr in <>
-    m = re.search(r"<([^<>@\s]+@[^<>\s]+)>", orig.from_ or "")
-    if m:
-        return m.group(1)
-    if "@" in (orig.from_ or ""):
-        return orig.from_.strip()
+    """Reply-To wins over From (RFC 5322 3.6.2); 'Name <addr>' -> addr."""
+    for source in (getattr(orig, "reply_to", "") or "", orig.from_ or ""):
+        m = re.search(r"<([^<>@\s]+@[^<>\s]+)>", source)
+        if m:
+            return m.group(1)
+        if "@" in source:
+            return source.split(",")[0].strip()
     return fallback
 
 
@@ -155,15 +156,26 @@ def delete_search(name: str) -> None:
 # --- drafts (local JSON, ~/.config/wipplank/drafts/) ---
 
 def _draft_dir() -> Path:
-    d = cfgmod.CONFIG_DIR / "drafts"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    from .util import private_dir
+
+    return private_dir(cfgmod.CONFIG_DIR / "drafts")
+
+
+def _draft_path(name: str) -> Path:
+    from .util import safe_filename
+
+    clean = safe_filename(name, fallback="")
+    if not clean or clean != name:
+        raise ValueError(f"bad draft name '{name}'. Use letters, digits, - and _ only.")
+    return _draft_dir() / f"{clean}.json"
 
 
 def save_draft(name: str, payload: dict) -> Path:
+    from .util import write_private
+
     payload = {**payload, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    p = _draft_dir() / f"{name}.json"
-    p.write_text(json.dumps(payload, indent=2))
+    p = _draft_path(name)
+    write_private(p, json.dumps(payload, indent=2))
     return p
 
 
@@ -175,13 +187,13 @@ def list_drafts() -> list[str]:
 
 
 def load_draft(name: str) -> dict:
-    p = _draft_dir() / f"{name}.json"
+    p = _draft_path(name)
     if not p.exists():
         raise ValueError(f"draft '{name}' not found")
     return json.loads(p.read_text())
 
 
 def delete_draft(name: str) -> None:
-    p = _draft_dir() / f"{name}.json"
+    p = _draft_path(name)
     if p.exists():
         p.unlink()

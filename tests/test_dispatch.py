@@ -33,6 +33,6 @@ def test_mcp_resolve(monkeypatch):
     cfg = cfgmod.load_config()
     cfg["default_account"] = "w"
     cfgmod.save_config(cfg)
-    assert _resolve() == ("w", "demo")
+    assert _resolve() == ("w", "imap")  # account type, not "demo"
     monkeypatch.setenv("WIPPLANK_ACCOUNT", "w")
     assert _resolve()[0] == "w"

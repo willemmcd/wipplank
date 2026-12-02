@@ -1,7 +1,15 @@
 """Wipplank TUI - inbox, reader, search, flags, compose. Needs `pip install wipplank[tui]`."""
 import asyncio
 
+from rich.text import Text
+
 from .models import Message
+from .util import clean_text
+
+
+def _t(value) -> Text:
+    """Mail text -> plain Text with escape/control/bidi characters removed."""
+    return Text(clean_text(value))
 
 CSS = """
 #top { height: 3; border-bottom: solid #e3e7ee; }
@@ -13,13 +21,14 @@ DataTable { height: 1fr; }
 """
 
 
-def _row(m: Message) -> tuple[str, ...]:
+def _row(m: Message) -> tuple[Text, ...]:
+    # Text, not str: Textual reads str cells as markup, and mail text is untrusted
     dot = "o" if m.unread else " "
     star = "*" if m.flagged else " "
     subj = m.subject
     if len(subj) > 60:
         subj = subj[:59] + "…"
-    return (f"{dot}{star}", m.from_[:28], subj, m.date[:24])
+    return (Text(f"{dot}{star}"), _t(m.from_[:28]), _t(subj), _t(m.date[:24]))
 
 
 def make_app(be, account: str | None = None):
@@ -59,12 +68,21 @@ def make_app(be, account: str | None = None):
                 if not to or not subject or not body.strip():
                     self.app.notify("To + subject + body required", severity="error")
                     return
+                from . import policy
+
+                have = policy.backend_level(be)
+                if not policy.allows(have, "send") and not getattr(self, "_armed", False):
+                    # the account is set below 'send' for agents: a person confirms
+                    self._armed = True
+                    self.app.notify(f"This account lets agents only '{have}'. "
+                                    "Press ctrl+s again to send.", markup=False)
+                    return
                 try:
                     m = await asyncio.to_thread(be.send, to, subject, body, attach)
                 except Exception as e:  # noqa: BLE001
-                    self.app.notify(str(e), severity="error")
+                    self.app.notify(str(e), severity="error", markup=False)
                     return
-                self.app.notify(f"Sent ({m.id})")
+                self.app.notify(f"Sent ({m.id})", markup=False)
                 self.app.pop_screen()
 
     class MailApp(App):
@@ -108,7 +126,7 @@ def make_app(be, account: str | None = None):
             try:
                 msgs = await asyncio.to_thread(be.list_messages, 50)
             except Exception as e:  # noqa: BLE001
-                self.query_one("#status", Static).update(f"ERROR: {e}")
+                self.query_one("#status", Static).update(Text(f"ERROR: {e}"))
                 return
             self.msgs = msgs
             self.by_id = {m.id: m for m in msgs}
@@ -116,10 +134,10 @@ def make_app(be, account: str | None = None):
             table.clear()
             for m in msgs:
                 table.add_row(*_row(m), key=m.id)
-            self.query_one("#status", Static).update(
+            self.query_one("#status", Static).update(Text(
                 f"{len(msgs)} messages | backend={be.name}"
                 + (f" account={account}" if account else "")
-            )
+            ))
 
         async def on_input_submitted(self, event: Input.Submitted) -> None:
             if event.input.id != "top":
@@ -131,7 +149,7 @@ def make_app(be, account: str | None = None):
                     be.search if q else be.list_messages, q if q else 50
                 )
             except Exception as e:  # noqa: BLE001
-                self.query_one("#status", Static).update(f"ERROR: {e}")
+                self.query_one("#status", Static).update(Text(f"ERROR: {e}"))
                 return
             self.msgs = msgs
             self.by_id = {m.id: m for m in msgs}
@@ -139,20 +157,20 @@ def make_app(be, account: str | None = None):
             table.clear()
             for m in msgs:
                 table.add_row(*_row(m), key=m.id)
-            self.query_one("#status", Static).update(f"{len(msgs)} results")
+            self.query_one("#status", Static).update(Text(f"{len(msgs)} results"))
 
         async def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
             mid = str(event.row_key.value)
             try:
                 m = await asyncio.to_thread(be.get_message, mid)
             except Exception as e:  # noqa: BLE001
-                self.query_one("#status", Static).update(f"ERROR: {e}")
+                self.query_one("#status", Static).update(Text(f"ERROR: {e}"))
                 return
             self.by_id[m.id] = m
             att = f"\nAttachments: {', '.join(m.attachments)}" if m.attachments else ""
-            self.query_one("#reader", Static).update(
+            self.query_one("#reader", Static).update(_t(
                 f"{m.subject}\n{m.from_} -> {m.to} | {m.date}{att}\n\n{m.body}"
-            )
+            ))
 
         async def _selected_id(self) -> str | None:
             table = self.query_one("#inbox", DataTable)

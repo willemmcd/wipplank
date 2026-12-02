@@ -37,7 +37,9 @@ def test_reply_forward_dry_run_threading(cli_runner):
     assert out["subject"].startswith("Fwd:")
 
 
-def test_mark_and_saved_and_templates(cli_runner):
+def test_mark_and_saved_and_templates(cli_runner, monkeypatch):
+    from wipplank import policy
+
     assert json.loads(_run(cli_runner, "mark", "demo-1", "--flag", "--json").output) == {
         "flagged": {"demo-1": True}}
     _run(cli_runner, "saved", "save", "n", "rocket")
@@ -49,7 +51,11 @@ def test_mark_and_saved_and_templates(cli_runner):
     out = json.loads(_run(cli_runner, "send", "--to", "bob", "--template", "t",
                           "--dry-run", "--json").output)
     assert out["subject"] == "Hi bob" and out["body"] == "Yo bob"
+    r = cli_runner.invoke(app, ["--backend", "demo", "signature", "set", "Sig"])
+    assert r.exit_code == 3  # an agent cannot change your signature
+    monkeypatch.setattr(policy, "is_interactive", lambda: True)
     _run(cli_runner, "signature", "set", "Sig")
+    monkeypatch.setattr(policy, "is_interactive", lambda: False)
     out = json.loads(_run(cli_runner, "send", "--to", "bob", "-s", "s",
                           "--body", "b", "--dry-run", "--json").output)
     assert out["body"].endswith("-- \nSig")

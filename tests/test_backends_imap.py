@@ -43,8 +43,12 @@ def test_mark_store_verbs(imap_backend):
     assert imap_backend.mark_seen(["4242:1"], True) == {"4242:1": True}
     op, flags = imap_backend._fake.stored[-1][1], imap_backend._fake.stored[-1][2]
     assert op == "+FLAGS" and flags == "(\\Seen)"
-    imap_backend.mark_flagged(["2"], False)
+    imap_backend.mark_flagged(["4242:2"], False)
     assert imap_backend._fake.stored[-1][1:] == ("-FLAGS", "(\\Flagged)")
+    # a bare UID cannot prove it is still the same message: never changed
+    n = len(imap_backend._fake.stored)
+    assert imap_backend.mark_flagged(["2"], True) == {"2": False}
+    assert len(imap_backend._fake.stored) == n
 
 
 def test_cache_serves_second_list(imap_backend):

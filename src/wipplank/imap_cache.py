@@ -31,7 +31,9 @@ CREATE TABLE IF NOT EXISTS messages (
 
 
 def _db() -> sqlite3.Connection:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    from .util import private_dir, private_file
+
+    private_dir(CACHE_DIR)
     if not DB_FILE.exists():
         for legacy in OLD_DB_FILES:
             if legacy.exists():
@@ -43,6 +45,7 @@ def _db() -> sqlite3.Connection:
                     pass
                 break
     conn = sqlite3.connect(DB_FILE)
+    private_file(DB_FILE)  # mail text: owner-only
     conn.execute(_SCHEMA)
     return conn
 
@@ -84,6 +87,18 @@ def put_many(host: str, username: str, mailbox: str, uidvalidity: str,
         )
 
 
+def delete_many(host: str, username: str, mailbox: str, uidvalidity: str,
+                uids: list[str]) -> None:
+    if not uids:
+        return
+    with _db() as db:
+        db.execute(
+            f"DELETE FROM messages WHERE host=? AND username=? AND mailbox=? AND uidvalidity=? AND uid IN ({','.join('?' * len(uids))})",
+            [host, username, mailbox, uidvalidity, *uids],
+        )
+
+
 def clear() -> None:
-    if DB_FILE.exists():
-        DB_FILE.unlink()
+    for f in (DB_FILE, DB_FILE.with_name(DB_FILE.name + "-journal")):
+        if f.exists():
+            f.unlink()

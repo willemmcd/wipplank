@@ -1,10 +1,10 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
-    "(python_full_version < '3.14' and sys_platform != 'emscripten') or (python_full_version < '3.12' and sys_platform == 'emscripten')",
+    "python_full_version < '3.12' or (python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten')",
 ]
 
 [[package]]
@@ -2249,6 +2249,7 @@ name = "wipplank"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "certifi" },
     { name = "keyring" },
     { name = "rich" },
     { name = "typer" },
@@ -2282,6 +2283,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi", specifier = ">=2024.2.2" },
     { name = "fastmcp", marker = "extra == 'mcp'", specifier = ">=2" },
     { name = "google-api-python-client", marker = "extra == 'gmail'", specifier = ">=2" },
     { name = "google-auth-oauthlib", marker = "extra == 'gmail'", specifier = ">=1" },

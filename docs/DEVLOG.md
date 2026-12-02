@@ -30,6 +30,19 @@ curated contributor guide is `AGENTS.md` at the repo root.
 - Test framework shipped (`tests/`, 60 passed): pytest + asyncio-auto + cov, conftest isolation (tmp config/cache/keyring, brand-migration pinned), FakeIMAPConn/FakeGmailService, TUI pilot, `live` marker (3 live tests green, flags restored); caught real bugs: forward_subject prefix, duplicate password block in ImapBackend, gpg socket-path length
 - Rename Postbag→Wipplank shipped: package `src/wipplank`, `wipplank` entry, `~/.config/wipplank` + `~/.cache/wipplank` + keyring service `wipplank`, migration chain wipplank→postbag→agentmail; live account carried over untouched
 
+## Status (2026-12-02): safety + triage release
+
+Review for daily agent use on a business mailbox found these, all fixed with tests (148 green) and checked live on a Dovecot server:
+- TLS was NOT verified: `imaplib`/`smtplib` default to an unverified context. Now always verified (system store + certifi; python.org macOS builds ship no CA store). SMTP 465 = implicit TLS.
+- MCP send/reply/forward fired at once: prompt-injection risk. MCP is now read-only by default (`--mode read|organize|send`), plus per-account `agent_access` (read/organize/send) enforced on CLI + MCP for any non-TTY caller; raising it needs a TTY; `--backend imap` can no longer bypass it.
+- `attach save` path traversal from attachment names; `attach open` could run a stranger's file for an agent. Names cleaned; open is TTY-only. Local draft names checked too.
+- Rich/Textual markup injection from subjects (`[/]` crashed `check`; `[link=]` hid links). All mail text escaped.
+- Cache held full bodies world-readable by default umask. Now 0600/0700 + per-account `cache: full|headers|off`.
+- IMAP CLOSE after STORE could expunge `\Deleted` mail; now LOGOUT only. STORE/MOVE on gone UIDs reported success; now checked first.
+- Gaps closed: folders (SPECIAL-USE + name hints + pins, mUTF-7), filters (`--unread --since --from --subject ...`), move/archive (MOVE or UIDPLUS only), server drafts (`--to-drafts`, APPEND to Drafts), Sent copy, Date + Message-ID headers, Reply-To on replies, References parsed, batched FETCH, `triage` rules command.
+- Landing page claim "first sends are dry-runs" was false: copy changed.
+- Independent review pass (same day) found and we fixed: `attach save --dir` anywhere for agents (now files folder only), attachments from any path (same), TTY-only lock for raising access (now typed account name), TUI send without check (double ctrl+s), terminal escape codes (OSC 8/52) and bidi in output and file names (cleaned), move to Trash/Junk as hidden delete (person-only), `auth login` raising level + dropping settings (fixed), config changes by agents (person-only, tightening allowed), non-ASCII search as 8-bit quoted (now literal), bare UIDs on changes (refused), partial COPY/EXPUNGE (reported + undone), one login per triage action (batched), rules type errors. Also caught by tests: move opened the source folder read-only. 164 tests; live round trip repeated.
+
 ## Standing rules
 
 - Update README on every product change (pretty much always) — commands, flags, ID format, config paths
@@ -56,6 +69,8 @@ curated contributor guide is `AGENTS.md` at the repo root.
 
 ## Next (backlog, high → low)
 
+- Encrypted cache option (key in keyring) as an alternative to `cache: headers`
+- Reply-all (Cc) support; non-ASCII search via literals for strict servers
 - Publish: Homebrew tap / pipx, single binary (tests green-gate it)
 - JMAP support (new protocol backend; no claims made anywhere — verified)
 - Only if mailbox grows painful: persistent session daemon (sirup model) — cache covers it for now

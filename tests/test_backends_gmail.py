@@ -79,3 +79,30 @@ def test_gmail_needs_oauth_setup(monkeypatch):
     be._acct = cfgmod.get_account("g2")
     with pytest.raises(SystemExit, match="never completed OAuth"):
         be._creds()
+
+
+def test_folders_filters_drafts_move(monkeypatch):
+    from datetime import date
+
+    from conftest import FakeGmailService
+    from wipplank.filters import MailFilter
+
+    svc = FakeGmailService()
+    be = _gmail_backend(monkeypatch, svc)
+    roles = {f["name"]: f["role"] for f in be.list_folders()}
+    assert roles["SPAM"] == "junk" and roles["INBOX"] == "inbox"
+    assert "UNREAD" not in roles and roles["Receipts"] is None
+    be.list_messages(5, folder="junk", flt=MailFilter(unread=True, since=date(2026, 12, 1)))
+    kw = svc._last_list
+    assert kw["labelIds"] == ["SPAM"] and kw["includeSpamTrash"] is True
+    assert kw["q"] == "is:unread after:2026/12/01"
+    d = be.save_draft("t@x", "s", "b", in_reply_to="<m@b>", references=["<m@b>"])
+    assert d.id == "gm1" and svc.drafts_created and svc.sent == []
+    assert be.archive(["g1"]) == {"g1": True}
+    assert svc.modified[-1] == ("g1", {"addLabelIds": [], "removeLabelIds": ["INBOX"]})
+    be.move(["g1"], "Receipts")
+    assert svc.modified[-1] == ("g1", {"addLabelIds": ["Label_1"],
+                                       "removeLabelIds": ["INBOX", "SPAM", "TRASH"]})
+    assert be.folder_counts("junk") == {"folder": "junk", "messages": 5, "unread": 2}
+    with pytest.raises(ValueError, match="unknown Gmail label"):
+        be.list_messages(5, folder="nope")

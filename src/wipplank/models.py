@@ -18,6 +18,9 @@ class Message:
     message_id: str = ""
     in_reply_to: str = ""
     references: list[str] = field(default_factory=list)
+    folder: str = ""
+    cc: str = ""
+    reply_to: str = ""
 
     def to_dict(self) -> dict:
         d = asdict(self)
