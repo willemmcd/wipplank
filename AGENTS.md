@@ -35,6 +35,9 @@ WIPPLANK_LIVE=1 uv run pytest -m live  # real mailbox only, read-mostly
 
 ## Tests
 
+- CI: `.github/workflows/tests.yml` (Linux + macOS, py3.11 + 3.13). `main` takes changes only via pull request; push a branch.
+- Workflows may use GitHub-made actions only, pinned to a full commit SHA (repo setting). Never `pull_request_target`; keep `permissions: contents: read`.
+
 - Shared fixtures in `tests/conftest.py`: temp config/cache dirs + in-memory keyring (autouse)
 - `live` tests opt out of isolation and skip unless `WIPPLANK_LIVE=1`
 - Markers: `live` (real mailbox), `slow` (gpg keygen)

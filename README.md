@@ -1,5 +1,7 @@
 # Wipplank - no boring email allowed
 
+[![tests](https://github.com/willemmcd/wipplank/actions/workflows/tests.yml/badge.svg)](https://github.com/willemmcd/wipplank/actions/workflows/tests.yml)
+
 Fun CLI for email on macOS + Linux. Human-friendly output + `--json` everywhere + MCP server so your agent can work with your mail, inside limits you set.
 
 **Safe by default:** TLS is always verified, the MCP server is read-only unless you say otherwise, and each account has an agent access level (`read`, `organize`, `send`). See [Agent access](#agent-access-safety).
@@ -233,6 +235,8 @@ uv run pytest                       # 164 tests green, ~4s, no network/secrets
 uv run pytest --cov=wipplank
 WIPPLANK_LIVE=1 uv run pytest -m live   # real mailbox: read-only + flag round-trip (restores state)
 ```
+
+- CI (`.github/workflows/tests.yml`) runs the suite on every pull request and push to `main`: Linux + macOS, Python 3.11 + 3.13. `main` is protected: changes go through a pull request.
 
 - Layout follows pytest convention: `tests/` outside `src/`, shared fixtures in `tests/conftest.py`
 - Every test is isolated: temp config/cache dirs + in-memory keyring (autouse fixture); `live` tests opt out
